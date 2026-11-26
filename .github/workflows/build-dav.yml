@@ -1,0 +1,56 @@
+name: Build dav branch installer
+
+# Temporary build-only workflow for the dav branch: produces installers as
+# workflow artifacts without validating a release tag or publishing a release.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-build-dav
+  cancel-in-progress: false
+
+jobs:
+  l10n:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r tools/l10n/requirements.txt
+      - run: python tools/l10n/gen_strings.py --check
+      - run: python tools/l10n/check_service_text.py
+      - run: python tools/l10n/check_no_pick.py
+
+  build:
+    needs: l10n
+    runs-on: windows-2022
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [windows, win81]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify installer
+        shell: pwsh
+        run: ./scripts/build_release_ci.ps1 -Channel '${{ matrix.channel }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-dav-${{ matrix.channel }}
+          path: dist/PulseSetup-*.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostics-dav-${{ matrix.channel }}
+          path: |
+            bench_data/win81_imports.json
+            bench_data/selftest_1b2_last.log
+            build-ci/*.log
+          if-no-files-found: ignore
