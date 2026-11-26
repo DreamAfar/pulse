@@ -4,6 +4,8 @@ name: Build dav branch installer
 # workflow artifacts without validating a release tag or publishing a release.
 
 on:
+  push:
+    branches: [dav]
   workflow_dispatch:
 
 permissions:
