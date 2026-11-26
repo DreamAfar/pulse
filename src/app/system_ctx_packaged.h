@@ -11,7 +11,7 @@ inline bool SystemItemToggleable(const Item& item) {
         !item.is_protected && !item.trusted_installer && item.root != Root::File;
 }
 inline std::vector<std::wstring> PackagedSceneTypes(const Scene& scene) {
-    if (scene.mode != SceneMode::Menu) return {};
+    if (scene.mode != SceneMode::Menu && scene.mode != SceneMode::Background) return {};
     if (scene.id == L"dirbg" || scene.id == L"desk") return {L"directory\\background"};
     if (scene.id == L"folder") return {L"directory", L"folder", L"allfilesystemobjects"};
     if (scene.id == L"drive") return {L"drive", L"folder", L"allfilesystemobjects"};

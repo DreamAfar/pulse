@@ -810,7 +810,10 @@ const std::vector<Scene>& BuiltinScenes() {
         {L"file", {L"*"}},
         {L"allobj", {L"AllFilesystemObjects"}},
         {L"folder", {L"Directory", L"Folder"}},
-        {L"dirbg", {L"Directory\\Background"}},
+        // The blank-area menu loads handlers from all these classes (see
+        // shell_host/ctx_handlers.cpp EnumerateCtxHandlers(background=true)).
+        {L"dirbg", {L"Directory\\Background", L"Directory", L"Folder", L"LibraryFolder\\Background", L"Drive", L"*"},
+         SceneMode::Background},
         {L"desk", {L"DesktopBackground"}},
         {L"drive", {L"Drive"}},
         {L"pc", {L"CLSID\\{20D04FE0-3AEA-1069-A2D8-08002B30309D}"}},
@@ -858,6 +861,17 @@ std::vector<Item> Enumerate(const Roots& roots, const Scene& scene) {
         for (const auto& cls : scene.class_keys)
             for (const Root root : {Root::User, Root::Machine}) {
                 ScanVerbs(roots, scene, cls, root, raw);
+                ScanHandlers(roots, scene, cls, root, L"ContextMenuHandlers", Kind::ShellEx, raw);
+            }
+        break;
+    case SceneMode::Background:
+        // Explorer reads static verbs only from Directory\Background, but a
+        // blank folder view also loads handlers registered on Directory,
+        // Folder, LibraryFolder\Background, Drive and *. Listing only the
+        // first key left those rows invisible in the 目录背景 scene.
+        for (const auto& cls : scene.class_keys)
+            for (const Root root : {Root::User, Root::Machine}) {
+                if (IEquals(cls, L"Directory\\Background")) ScanVerbs(roots, scene, cls, root, raw);
                 ScanHandlers(roots, scene, cls, root, L"ContextMenuHandlers", Kind::ShellEx, raw);
             }
         break;

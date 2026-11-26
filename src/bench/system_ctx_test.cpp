@@ -164,6 +164,17 @@ int wmain(int argc, wchar_t** argv) {
     SetString(L"Machine\\Directory\\shell\\cmd\\command", nullptr, L"cmd.exe /s /k pushd \"%V\"");
     SetDword(L"Machine\\Directory\\shell\\BarVerb", L"CommandFlags", 0x28);
     SetString(L"Machine\\Directory\\shell\\BarVerb", L"Extended", L"");
+    // 目录背景 scans the same classes as the real blank-area menu: verbs only
+    // from Directory\Background, handlers from every class that menu loads.
+    SetString(L"Machine\\Directory\\Background\\shell\\BgVerb", L"MUIVerb", L"Background verb");
+    SetString(L"Machine\\Directory\\Background\\shell\\BgVerb\\command", nullptr, L"bg.exe");
+    SetString(L"Machine\\Directory\\shell\\NotInBgVerb", L"MUIVerb", L"Folder-only verb");
+    SetString(L"Machine\\Directory\\Background\\shellex\\ContextMenuHandlers\\BgDirectExt", nullptr,
+              L"{11111111-2222-3333-4444-555555555556}");
+    SetString(L"Machine\\Folder\\shellex\\ContextMenuHandlers\\BgFolderExt", nullptr,
+              L"{11111111-2222-3333-4444-555555555557}");
+    SetString(L"Machine\\*\\shellex\\ContextMenuHandlers\\BgAllExt", nullptr,
+              L"{11111111-2222-3333-4444-555555555558}");
     SetString(L"Machine\\*\\shellex\\ContextMenuHandlers\\Baz", nullptr, L"{11111111-2222-3333-4444-555555555555}");
     SetString(L"Machine\\*\\shellex\\ContextMenuHandlers\\Baz\\Nested", L"Keep", L"me");
     SetString(L"Machine\\CLSID\\{11111111-2222-3333-4444-555555555555}\\InprocServer32", nullptr,
@@ -243,6 +254,15 @@ int wmain(int argc, wchar_t** argv) {
     const Item* open = Find(folders, L"open");
     Check(open && open->is_protected, "protected: Folder open");
     Check(Find(folders, L"Zip") == nullptr, "folder scene does not list drag-drop handlers");
+
+    Scene background;
+    for (const Scene& s : BuiltinScenes()) if (s.id == L"dirbg") background = s;
+    auto blank = Enumerate(roots, background);
+    Check(Find(blank, L"BgVerb") != nullptr, "background scene: Directory\\Background verbs");
+    Check(Find(blank, L"BgDirectExt") != nullptr, "background scene: Directory handlers");
+    Check(Find(blank, L"BgFolderExt") != nullptr, "background scene: Folder handlers");
+    Check(Find(blank, L"BgAllExt") != nullptr, "background scene: * handlers");
+    Check(Find(blank, L"NotInBgVerb") == nullptr, "background scene: no Directory-only verbs");
 
     auto drags = Enumerate(roots, Scene{L"dragdrop", {L"Directory"}, SceneMode::DragDrop});
     Check(Find(drags, L"Zip") && Find(drags, L"Zip")->kind == Kind::DragDrop, "drag-drop scene lists DragDropHandlers");

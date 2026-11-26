@@ -36,10 +36,12 @@ struct Roots {
 // else itself, so this is the only placement a verb can be given.
 enum class Place { Default, Top, Bottom };
 
-enum class SceneMode { Menu, DragDrop, ShellNew, SendTo, OpenWith };
+enum class SceneMode { Menu, Background, DragDrop, ShellNew, SendTo, OpenWith };
 
 struct Scene {
     std::wstring id;                       // "file", "folder", "ext:.png", ...
+    // For Background: the shell classes whose handlers load on a blank folder
+    // view; verbs still come only from Directory\Background\shell.
     std::vector<std::wstring> class_keys;  // relative to the classes root
     SceneMode mode = SceneMode::Menu;
 };
