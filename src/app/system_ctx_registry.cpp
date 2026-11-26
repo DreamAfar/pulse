@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cwctype>
 #include <set>
+#include <unordered_map>
 #include <utility>
 
 namespace pulse::app::sysctx {
@@ -892,6 +893,33 @@ std::vector<Item> Enumerate(const Roots& roots, const Scene& scene) {
         if (!seen.insert(id).second) continue;
         out.push_back(std::move(it));
     }
+    // Explorer shows one row per handler CLSID even when it is registered on
+    // several of the classes above. Fold those rows into one, keeping the
+    // other registrations so a single switch can disable all of them. Exclude
+    // dash markers: a disabled registration must stay a separate row.
+    if (scene.mode == SceneMode::Background) {
+        std::vector<Item> folded;
+        std::unordered_map<std::wstring, size_t> by_clsid;
+        for (auto& it : out) {
+            if (it.kind != Kind::ShellEx || it.dash_marker || it.clsid.empty()) {
+                folded.push_back(std::move(it));
+                continue;
+            }
+            const std::wstring clsid_key = Lower(it.clsid);
+            const auto found = by_clsid.find(clsid_key);
+            if (found == by_clsid.end()) {
+                by_clsid.emplace(clsid_key, folded.size());
+                folded.push_back(std::move(it));
+                continue;
+            }
+            Item& keep = folded[found->second];
+            keep.extra_paths.emplace_back(it.root, it.key_path);
+            // Any live registration makes the extension show in the menu.
+            keep.enabled = keep.enabled || it.enabled;
+            keep.missing = keep.missing && it.missing;
+        }
+        out = std::move(folded);
+    }
     return out;
 }
 
@@ -998,6 +1026,19 @@ Op MakeOp(const Item& item, Action action) {
     op.root = item.root;
     op.key_path = item.key_path;
     return op;
+}
+
+std::vector<Op> MakeOps(const Item& item, Action action) {
+    std::vector<Op> ops;
+    ops.push_back(MakeOp(item, action));
+    for (const auto& [root, path] : item.extra_paths) {
+        if (path.empty()) continue;
+        Op op = MakeOp(item, action);
+        op.root = root;
+        op.key_path = path;
+        ops.push_back(std::move(op));
+    }
+    return ops;
 }
 
 Op MakePositionOp(const Item& item, Place place) {

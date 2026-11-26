@@ -175,6 +175,12 @@ int wmain(int argc, wchar_t** argv) {
               L"{11111111-2222-3333-4444-555555555557}");
     SetString(L"Machine\\*\\shellex\\ContextMenuHandlers\\BgAllExt", nullptr,
               L"{11111111-2222-3333-4444-555555555558}");
+    // One extension registered on several classes must fold into a single row,
+    // while keeping every path so a switch can hide them all.
+    SetString(L"Machine\\Directory\\shellex\\ContextMenuHandlers\\BgSharedA", nullptr,
+              L"{11111111-2222-3333-4444-555555555559}");
+    SetString(L"Machine\\*\\shellex\\ContextMenuHandlers\\BgSharedB", nullptr,
+              L"{11111111-2222-3333-4444-555555555559}");
     SetString(L"Machine\\*\\shellex\\ContextMenuHandlers\\Baz", nullptr, L"{11111111-2222-3333-4444-555555555555}");
     SetString(L"Machine\\*\\shellex\\ContextMenuHandlers\\Baz\\Nested", L"Keep", L"me");
     SetString(L"Machine\\CLSID\\{11111111-2222-3333-4444-555555555555}\\InprocServer32", nullptr,
@@ -263,6 +269,24 @@ int wmain(int argc, wchar_t** argv) {
     Check(Find(blank, L"BgFolderExt") != nullptr, "background scene: Folder handlers");
     Check(Find(blank, L"BgAllExt") != nullptr, "background scene: * handlers");
     Check(Find(blank, L"NotInBgVerb") == nullptr, "background scene: no Directory-only verbs");
+    int shared_rows = 0;
+    const Item* shared = nullptr;
+    for (const auto& it : blank) {
+        if (it.clsid == L"{11111111-2222-3333-4444-555555555559}") {
+            ++shared_rows;
+            shared = &it;
+        }
+    }
+    Check(shared_rows == 1 && shared && shared->extra_paths.size() == 1,
+          "background scene: same CLSID on two classes folds into one row with the other path");
+    if (shared) {
+        const auto ops = MakeOps(*shared, Action::Disable);
+        Check(ops.size() == 2 && ops[0].key_path != ops[1].key_path &&
+                  Apply(roots, ops[0]) == OpResult::Ok && Apply(roots, ops[1]) == OpResult::Ok,
+              "folded handler: one switch disables both registrations");
+        Check(Apply(roots, Inverse(ops[1])) == OpResult::Ok && Apply(roots, Inverse(ops[0])) == OpResult::Ok,
+              "folded handler: undo restores both registrations");
+    }
 
     auto drags = Enumerate(roots, Scene{L"dragdrop", {L"Directory"}, SceneMode::DragDrop});
     Check(Find(drags, L"Zip") && Find(drags, L"Zip")->kind == Kind::DragDrop, "drag-drop scene lists DragDropHandlers");

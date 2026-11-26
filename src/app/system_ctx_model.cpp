@@ -1241,26 +1241,35 @@ void SystemCtxModel::DropPreview(int index, int zone) {
         const Item item = entries_[static_cast<size_t>(s)][i].item;
         if (!Toggleable(item)) return;
         const std::wstring key = OpKey(item.root, item.kind, item.key_path);
-        pending_.erase(key + L"|del");  // dragged back into use: no longer deleted
+        for (const auto& [root, path] : item.extra_paths)
+            pending_.erase(OpKey(root, item.kind, path) + L"|del");  // dragged back into use
+        pending_.erase(key + L"|del");
         const auto toggle = pending_.find(key);
         const bool on = toggle != pending_.end() ? toggle->second.action == Action::Enable : item.enabled;
         // `restores`: the op only returns the entry to its scanned state, so
-        // the queued op is dropped instead.
-        auto queue = [&](const std::wstring& k, const Op& op, bool restores) {
-            if (restores) pending_.erase(k);
-            else pending_[k] = op;
+        // the queued ops are dropped instead.
+        auto queue = [&](const std::vector<Op>& ops, bool restores) {
+            for (const auto& op : ops) {
+                if (restores) pending_.erase(PendingKey(op));
+                else pending_[PendingKey(op)] = op;
+            }
         };
         if (zone == ui::kSysCtxZoneHidden) {
-            if (on) queue(key, sysctx::MakeOp(item, Action::Disable), !item.enabled);
+            if (on) queue(sysctx::MakeOps(item, Action::Disable), !item.enabled);
         } else {
-            if (!on) queue(key, sysctx::MakeOp(item, Action::Enable), item.enabled);
+            if (!on) queue(sysctx::MakeOps(item, Action::Enable), item.enabled);
             if (item.kind == Kind::Verb) {
+                auto queue_one = [&](const std::wstring& k, const Op& op, bool restores) {
+                    if (restores) pending_.erase(k);
+                    else pending_[k] = op;
+                };
                 const sysctx::Place want = zone == ui::kSysCtxZoneTop      ? sysctx::Place::Top
                                          : zone == ui::kSysCtxZoneBottom   ? sysctx::Place::Bottom
                                                                            : sysctx::Place::Default;
                 const auto moving = pending_.find(key + L"|pos");
                 const sysctx::Place now = moving != pending_.end() ? moving->second.place : item.position;
-                if (want != now) queue(key + L"|pos", sysctx::MakePositionOp(item, want), want == item.position);
+                if (want != now)
+                    queue_one(key + L"|pos", sysctx::MakePositionOp(item, want), want == item.position);
             }
         }
         message_.clear();
@@ -1278,24 +1287,35 @@ const SystemCtxModel::Entry* SystemCtxModel::RowEntryLocked(int row) const {
 
 void SystemCtxModel::ToggleEntryLocked(const Entry& e) {
     if (state_ != ui::SysCtxView::State::Ready || !Toggleable(e.item)) return;
-    const std::wstring key = OpKey(e.item.root, e.item.kind, e.item.key_path);
+    const auto ops = sysctx::MakeOps(e.item, e.item.enabled ? Action::Disable : Action::Enable);
     message_.clear();
     dirty_ = true;
-    if (pending_.erase(key + L"|del")) return;  // the switch takes a queued delete back first
-    if (pending_.erase(key)) return;            // flipped back before it was applied
-    pending_[key] = sysctx::MakeOp(e.item, e.item.enabled ? Action::Disable : Action::Enable);
+    // A folded handler row owns several keys: cancel/queue them as one so the
+    // switch never leaves part of the extension registered.
+    bool queued = false;
+    for (const auto& op : ops) queued |= pending_.erase(PendingKey(op) + L"|del") != 0;
+    if (queued) return;  // the switch takes a queued delete back first
+    queued = false;
+    for (const auto& op : ops) queued |= pending_.erase(PendingKey(op)) != 0;
+    if (queued) return;  // flipped back before it was applied
+    for (const auto& op : ops) pending_[PendingKey(op)] = op;
 }
 
 void SystemCtxModel::DeleteEntryLocked(const Entry& e) {
     if (state_ != ui::SysCtxView::State::Ready || !Deletable(e.item)) return;
-    const std::wstring key = OpKey(e.item.root, e.item.kind, e.item.key_path);
+    const auto ops = sysctx::MakeOps(e.item, Action::Delete);
     message_.clear();
     dirty_ = true;
-    if (pending_.erase(key + L"|del")) return;
-    // The key goes as a whole: a queued switch or move would only fail after it.
-    pending_.erase(key);
-    pending_.erase(key + L"|pos");
-    pending_[key + L"|del"] = sysctx::MakeOp(e.item, Action::Delete);
+    bool queued = false;
+    for (const auto& op : ops) queued |= pending_.erase(PendingKey(op)) != 0;
+    if (queued) return;
+    // The keys go as a whole: a queued switch or move would only fail after it.
+    for (const auto& op : ops) {
+        const std::wstring key = OpKey(op.root, op.kind, op.key_path);
+        pending_.erase(key);
+        pending_.erase(key + L"|pos");
+        pending_[PendingKey(op)] = op;
+    }
 }
 
 void SystemCtxModel::ToggleRow(int row) {

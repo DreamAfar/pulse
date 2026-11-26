@@ -8,6 +8,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace pulse::app::sysctx {
@@ -76,6 +77,11 @@ struct Item {
     bool trusted_installer = false;
     bool missing = false;          // command/handler points at a file that is gone
     Source source = Source::Registry;
+    // A handler CLSID can be registered under several shell classes; the blank
+    // folder menu loads all of them but Explorer shows the extension once.
+    // Background folds those rows into one; the folded paths are kept here so
+    // a toggle can switch every registration, not just the representative one.
+    std::vector<std::pair<Root, std::wstring>> extra_paths;
 };
 
 std::vector<Item> Enumerate(const Roots& roots, const Scene& scene);
@@ -129,6 +135,8 @@ struct Op {
 enum class OpResult { Ok, NotFound, Conflict, AccessDenied, Unsupported, Failed };
 
 Op MakeOp(const Item& item, Action action);
+// One op per registration of a folded handler row (representative + extras).
+std::vector<Op> MakeOps(const Item& item, Action action);
 Op MakePositionOp(const Item& item, Place place);
 // Reads the current verb values and fixes op.mask (no-op for other kinds).
 void PlanOp(const Roots& roots, Op& op);
